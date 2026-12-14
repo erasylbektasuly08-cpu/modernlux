@@ -91,6 +91,7 @@
   async function build() {
     const my = ++seq;
     const k = st.kind, text = (st.text || 'MODERNLUX').trim().toUpperCase();
+    if (k === 'file') return buildFile(my);
     let meshes = [], images = [], W, H, D;
     if (k === 'letters') {
       // letters: cap height st.h cm, width from the real font metrics, 8 cm deep
@@ -134,10 +135,43 @@
     $('arDims').textContent = k === 'round' ? `Ø ${cm(W)} ${tr('см')}` : `${cm(W)} × ${cm(H)} ${tr('см')}`;
   }
 
+
+  // ---------- макет из CorelDRAW ----------
+  let shapes = null, rawW = 0, corelP = null, lastFile = null;
+  const loadCorel = () => corelP || (corelP = new Promise((ok, no) => { if (window.mlCorel) return ok(); const s = document.createElement('script'); s.src = '/ar/corel.js?v=1'; s.onload = ok; s.onerror = no; document.body.appendChild(s); }));
+  const fmt = (v, d = 0) => (Math.round(v * Math.pow(10, d)) / Math.pow(10, d)).toLocaleString('ru-RU').replace(/\u00a0/g, ' ');
+  $('arFile').addEventListener('change', async () => {
+    const f = $('arFile').files[0]; if (!f) return; lastFile = f.name;
+    $('arFileName').textContent = f.name;
+    try {
+      await loadCorel(); shapes = mlCorel.parse(await f.text());
+      const r = mlCorel.analyse(shapes, 1); if (!r.parts.length || !(r.W > 0)) throw new Error('empty');
+      rawW = r.W; $('arFW').value = fmt(r.W * 100, 1).replace(/\s/g, '');
+      build();
+    } catch (e) { shapes = null; $('arCalc').hidden = false; $('arCalc').textContent = tr('Не получилось прочитать файл. Сохраните в CorelDRAW как SVG и переведите текст в кривые.'); }
+  });
+  async function buildFile(my) {
+    if (!shapes) { $('arDims').textContent = tr('Загрузите макет'); return; }
+    const want = num($('arFW').value, 0, 0, 100000) / 100, depth = num($('arDepth').value, 6, 1, 60) / 100;
+    const scale = want > 0 && Math.abs(want - rawW) > 0.0005 ? want / rawW : 1;
+    const r = mlCorel.analyse(shapes, scale);
+    const mm = v => fmt(v * 1000);
+    let h = '<div class="muted">' + tr('Размер вывески') + '</div><div class="big">' + mm(r.W) + ' × ' + mm(r.H) + ' ' + tr('мм') + '</div>';
+    h += '<div>' + tr('Деталей') + ': <b>' + r.parts.length + '</b> · ' + tr('Борт (периметр)') + ': <b>' + fmt(r.border, 2) + ' ' + tr('м') + '</b> · ' + tr('Площадь лица') + ': <b>' + fmt(r.face, 3) + ' ' + tr('м²') + '</b></div>';
+    h += '<table>' + r.parts.slice(0, 40).map((p, i) => '<tr><td>' + (i + 1) + '. ' + mm(p.box[2] - p.box[0]) + ' × ' + mm(p.box[3] - p.box[1]) + ' ' + tr('мм') + '</td><td>' + fmt(p.per, 2) + ' ' + tr('м') + '</td></tr>').join('') + '</table>';
+    $('arCalc').innerHTML = h; $('arCalc').hidden = false;
+    $('arDims').textContent = tr('Строим 3D…');
+    st.fileNote = mm(r.W) + ' × ' + mm(r.H) + ' ' + tr('мм') + ', ' + tr('Борт (периметр)').toLowerCase() + ' ' + fmt(r.border, 2) + ' ' + tr('м') + ', ' + tr('Площадь лица').toLowerCase() + ' ' + fmt(r.face, 3) + ' ' + tr('м²');
+    const blob = await mlCorel.model(r, depth, null);
+    if (my !== seq) return;
+    const url = URL.createObjectURL(blob); if (mv.dataset.url) URL.revokeObjectURL(mv.dataset.url); mv.dataset.url = url; mv.src = url;
+    $('arDims').textContent = mm(r.W) + ' × ' + mm(r.H) + ' ' + tr('мм');
+  }
   let t = 0; const later = () => { clearTimeout(t); t = setTimeout(build, 250); };
   function read() {
     st.kind = val('arkind') || 'letters';
     $('arLetters').hidden = st.kind !== 'letters'; $('arBox').hidden = st.kind !== 'box'; $('arRound').hidden = st.kind !== 'round';
+    $('arFileF').hidden = st.kind !== 'file'; $('arTextF').hidden = st.kind === 'file'; $('arColL').parentNode.hidden = st.kind === 'file';
     st.text = $('arText').value; st.col = val('arcol') || '#FFFFFF';
     st.h = num($('arH').value, 40, 5, 300); st.w = num($('arW').value, 300, 20, 2000); st.bh = num($('arBH').value, 80, 10, 500); st.d = num($('arD').value, 60, 20, 300);
     later();
@@ -157,9 +191,9 @@
   mv.addEventListener('ar-status', e => { if (e.detail.status === 'failed') { $('arNo').hidden = false; $('arNoText').textContent = tr('Не удалось найти стену. Наведите камеру на фасад при хорошем свете и медленно поводите телефоном.'); } });
   $('arSend').addEventListener('click', () => {
     const k = st.kind, txt = $('txt');
-    const map = { letters: 'k1', box: 'k6', round: 'k6' }, ch = $(map[k]); if (ch) { ch.checked = true; ch.dispatchEvent(new Event('change', { bubbles: true })); }
+    const map = { letters: 'k1', box: 'k6', round: 'k6', file: 'k1' }, ch = $(map[k]); if (ch) { ch.checked = true; ch.dispatchEvent(new Event('change', { bubbles: true })); }
     if (k === 'letters' && window.mlQuote && mlQuote.fromTryon) mlQuote.fromTryon({ mode: 'face', h: st.h, n: (st.text || '').replace(/\s/g, '').length });
-    if (txt) { txt.value = tr('Смотрел(а) вывеску через камеру на сайте') + ': «' + (st.text || '').trim() + '», ' + $('arDims').textContent + '.'; txt.dispatchEvent(new Event('input', { bubbles: true })); }
+    if (txt) { txt.value = k === 'file' ? tr('Макет из Corel на сайте') + (lastFile ? ' (' + lastFile + ')' : '') + ': ' + (st.fileNote || '') + '. ' + tr('Файл приложу в WhatsApp.') : tr('Смотрел(а) вывеску через камеру на сайте') + ': «' + (st.text || '').trim() + '», ' + $('arDims').textContent + '.'; txt.dispatchEvent(new Event('input', { bubbles: true })); }
     $('quote').scrollIntoView({ behavior: 'smooth' });
   });
   document.addEventListener('langchange', () => setTimeout(() => { arState(); build(); }, 0));
