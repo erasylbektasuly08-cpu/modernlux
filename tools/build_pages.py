@@ -237,9 +237,9 @@ def page(p):
 </head>
 <body>
 <header class="top"><div class="wrap"><a class="brand" href="/"><i>M</i>Modernlux</a>
-<nav><a href="/#services">Услуги</a><a href="/#works">Работы</a><a href="/#try">3D-примерка</a><a href="/#quote">Расчёт</a><a class="tel" href="tel:+77079122161">{PHONE}</a></nav></div></header>
+<nav><a href="/#works">Работы</a><a href="/#try">3D-примерка</a><a href="/#quote">Расчёт</a><a class="tel" href="tel:+77079122161">{PHONE}</a></nav></div></header>
 <main>
-<div class="wrap crumbs"><a href="/">Главная</a> / <a href="/#services">Услуги</a> / {p['nav']}</div>
+<div class="wrap crumbs"><a href="/">Главная</a> / Услуги / {p['nav']}</div>
 <div class="wrap hero"><div><h1>{p['h1']}</h1><p class="lead">{p['lead']}</p>
 <div class="cta"><a class="btn btn-wa" href="{wa}" target="_blank" rel="noopener">Написать в WhatsApp</a><a class="btn btn-line" href="tel:+77079122161">Позвонить {PHONE}</a></div></div>
 <img src="{p['img']}" alt="{html.escape(p['alt'])}" width="800" height="600" fetchpriority="high"></div>
